@@ -1,0 +1,14 @@
+# secrets and local settings
+.env
+
+# runtime files
+storage/installed.lock
+storage/*/*
+!storage/*/.gitkeep
+!storage/*/.htaccess
+public/uploads/*
+!public/uploads/.gitkeep
+!public/uploads/.htaccess
+*.log
+*.zip
+.DS_Store
