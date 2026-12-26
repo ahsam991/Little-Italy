@@ -24,6 +24,8 @@ In `/platform` you can:
 - **Change a tenant's plan** — upgrade/downgrade. Check the new limits fit their current employees/companies/branches before downgrading.
 - **Mark a manual payment as paid** — for bank-transfer clients (manual billing mode, or a one-off manual payment). Only mark paid after the money is actually in your bank.
 - **View billing events** — payments, failures, plan changes, suspensions. Your audit trail when a client asks "what happened to my account?"
+- **Give free access** to a business that should not pay. It stays open with no payment reminders and is left out of MRR, but plan limits still apply. "End free access" starts the 7-day grace period. Cancel any Stripe card subscription in Stripe first.
+- **Check Stripe setup** to see which keys and Price IDs are still missing.
 - **Edit plan prices and limits** — Starter/Growth/Pro prices, employee/company/branch limits, trial length, grace period.
 
 ### No impersonation — metadata only

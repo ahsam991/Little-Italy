@@ -85,6 +85,7 @@ The manager sees the break request on the live board.
 - Reports with CSV export
 - Roles and permissions, with each business kept separate
 - Stripe card billing, or manual bank transfer when no Stripe keys are set
+- The platform admin can give any business free access, with no payment
 
 ## Plans
 
@@ -133,7 +134,7 @@ See [docs/DEPLOY-HOSTINGER-SAAS.md](docs/DEPLOY-HOSTINGER-SAAS.md). Other guides
 
 - [Operator guide](docs/OPERATOR-GUIDE.md)
 - [Admin and manager guide](docs/ADMIN-GUIDE.md)
-- [Upgrading to 2.1.0](docs/UPGRADE-2.1.0.md) and [to 2.0.1](docs/UPGRADE-2.0.1.md)
+- [Upgrading to 2.2.0](docs/UPGRADE-2.2.0.md), [to 2.1.0](docs/UPGRADE-2.1.0.md) and [to 2.0.1](docs/UPGRADE-2.0.1.md)
 - [Test report](docs/TEST-REPORT.md)
 
 ## Limits

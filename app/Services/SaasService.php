@@ -32,7 +32,7 @@ class SaasService{
  }
  // Lazy lifecycle transitions, also run by cron for every tenant.
  public static function refresh($sub){
-  if(!$sub) return $sub; $now=time(); $upd=[];
+  if(!$sub||!empty($sub["is_free"])) return $sub; $now=time(); $upd=[];
   $status=$sub["status"];
   if($status==="trialing"&&$sub["trial_ends_at"]&&strtotime($sub["trial_ends_at"])<$now){ $upd=["status"=>"suspended","suspended_at"=>now_sql(),"notes"=>"Trial ended without a paid plan."]; }
   elseif($status==="active"&&$sub["current_period_end"]&&strtotime($sub["current_period_end"])<$now){
@@ -74,7 +74,8 @@ class SaasService{
   }catch(\Throwable $e){ return null; }
  }
  public static function setStatus($sub,$status,$extra=[]){
-  $upd=array_merge(["status"=>$status],$extra); Model::update("subscriptions",$sub["id"],$upd);
+  // Any admin status change (suspend, trial, closure) ends free access.
+  $upd=array_merge(["status"=>$status,"is_free"=>0],$extra); Model::update("subscriptions",$sub["id"],$upd);
   Model::update("organisations",$sub["organisation_id"],["subscription_status"=>$status]);
   self::logEvent($sub["organisation_id"],$sub["id"],"subscription.".$status,"admin",null,json_encode($extra));
   return Model::find("subscriptions",$sub["id"]);
@@ -89,10 +90,22 @@ class SaasService{
     "invoice_number"=>"INV-".date("Ym")."-".strtoupper(substr(bin2hex(random_bytes(3)),0,6)),"amount"=>$amount,"currency"=>"GBP",
     "status"=>"paid","provider"=>$provider,"period_start"=>date("Y-m-d H:i:s",$base),"period_end"=>date("Y-m-d H:i:s",$end),"paid_at"=>now_sql()]);
   $upd=["status"=>"active","billing_interval"=>$interval,"current_period_start"=>date("Y-m-d H:i:s",$base),"current_period_end"=>date("Y-m-d H:i:s",$end),
-        "past_due_since"=>null,"suspended_at"=>null,"cancel_at_period_end"=>0,"last_payment_at"=>now_sql()];
+        "past_due_since"=>null,"suspended_at"=>null,"cancel_at_period_end"=>0,"is_free"=>0,"last_payment_at"=>now_sql()];
   Model::update("subscriptions",$sub["id"],$upd); Model::update("organisations",$sub["organisation_id"],["subscription_status"=>"active"]);
   self::logEvent($sub["organisation_id"],$sub["id"],"payment.manual_paid",$provider,null,json_encode(["invoice_id"=>$invId,"amount"=>$amount,"interval"=>$interval]));
   return Model::find("subscriptions",$sub["id"]);
+ }
+ // Platform admin lets a business use the app without paying. Plan limits still apply.
+ // Returns an error string when a live card subscription could still charge them.
+ public static function grantFree($sub){
+  if(!empty($sub["stripe_subscription_id"])&&$sub["status"]!=="cancelled") return "This business has a card subscription in Stripe. Cancel it in the Stripe dashboard first, so they are not charged, then give free access.";
+  self::setStatus($sub,"active",["is_free"=>1,"past_due_since"=>null,"suspended_at"=>null,"cancelled_at"=>null,"cancel_at_period_end"=>0,
+    "trial_ends_at"=>null,"current_period_end"=>null,"stripe_subscription_id"=>null]);
+  return null;
+ }
+ // Ending free access starts the normal grace period, so nobody is locked out on the spot.
+ public static function endFree($sub){
+  self::setStatus($sub,"past_due",["past_due_since"=>now_sql(),"current_period_end"=>now_sql()]);
  }
  public static function changePlan($sub,$plan,$interval=null){
   $usage=self::usage($sub["organisation_id"]);
@@ -151,6 +164,7 @@ class SaasService{
   $total=0;$trialPotential=0;
   foreach(Model::query("SELECT s.*,p.price_monthly,p.price_annual FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.deleted_at IS NULL") as $s){
     $monthly=$s["billing_interval"]==="annual"?(float)$s["price_annual"]/12:(float)$s["price_monthly"];
+    if(!empty($s["is_free"])) continue;
     if($s["status"]==="active") $total+=$monthly;
     if($s["status"]==="trialing") $trialPotential+=$monthly;
     if($s["status"]==="past_due") $total+=$monthly;

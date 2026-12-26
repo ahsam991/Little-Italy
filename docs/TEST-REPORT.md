@@ -1,3 +1,19 @@
+# Test Report: 2.2.0 (26 December 2026)
+
+PHP 8.3, MariaDB, Apache, Chromium.
+
+- Free access and Stripe setup checks: 14/14.
+- Security and logic regression checks: 41/41.
+- Module create/view/edit/delete and user journeys: 26/26.
+- Form and heading checks: 4/4. Touch and motion checks: 9/9. Browser walkthrough: 20/20.
+- Upgrade SQL: imports on a 2.1.0 schema (not tried with real client data).
+
+Stripe was only tested with signed fake webhook events. No real Stripe account was used.
+
+Not tested: real iPhone or Android hardware, Safari, Firefox, live Hostinger, real GPS, email.
+
+---
+
 # Test Report: 2.1.0 (26 December 2026)
 
 PHP 8.3, MariaDB, Apache, Chromium.

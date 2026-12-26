@@ -13,12 +13,15 @@ class BillingController extends BaseController{
   $this->view("billing/index",["sub"=>$sub,"plan"=>$plan,"plans"=>SaasService::plans(),"usage"=>SaasService::usage($orgId),
     "invoices"=>$invoices,"stripe"=>StripeService::configured(),"closure"=>$closure,"title"=>"Billing & Plan"]);
  }
+ // With free access there is nothing to buy, change or cancel.
+ protected function stopIfFree($sub){ if(!empty($sub["is_free"])){ flash("success","Your account has free access. There is nothing to pay or cancel."); redirect("billing"); } }
  // A live Stripe subscription must be changed in the portal; a second Checkout would bill twice.
  protected function portalIfSubscribed($sub){ if(!StripeService::configured()||empty($sub["stripe_subscription_id"])||empty($sub["stripe_customer_id"])||!in_array($sub["status"],["active","past_due"],true)) return;
   [$code,$res]=StripeService::createPortal($sub["stripe_customer_id"]); if($code===200&&!empty($res["url"])) redirect($res["url"]);
   flash("error","Stripe portal could not open: ".($res["error"]["message"]??"unknown error")); redirect("billing"); }
  public function changePlan(){ $u=$this->owner(); csrf_check(); $orgId=$u["organisation_id"];
   $sub=SaasService::subscriptionForOrg($orgId,true);
+  $this->stopIfFree($sub);
   $plan=SaasService::planBySlug($_POST["plan"]??""); $interval=($_POST["interval"]??"monthly")==="annual"?"annual":"monthly";
   if(!$plan){ flash("error","Please choose a plan."); redirect("billing"); }
   $usage=SaasService::usage($orgId); foreach(["employees"=>"employee_limit","companies"=>"company_limit","branches"=>"branch_limit"] as $r=>$col){ if((int)$plan[$col]>0&&$usage[$r]>(int)$plan[$col]){ flash("error","You have ".$usage[$r]." ".$r.", but ".$plan["name"]." allows ".(int)$plan[$col]."."); redirect("billing"); } }
@@ -36,6 +39,7 @@ class BillingController extends BaseController{
  }
  public function checkout(){ $u=$this->owner(); csrf_check(); $orgId=$u["organisation_id"];
   $sub=SaasService::subscriptionForOrg($orgId,true);
+  $this->stopIfFree($sub);
   $plan=SaasService::planBySlug($_POST["plan"]??"")?:SaasService::plan($sub["plan_id"]);
   $interval=($_POST["interval"]??$sub["billing_interval"]??"monthly")==="annual"?"annual":"monthly";
   if(!StripeService::configured()){ flash("error","Card payment is not switched on yet. Please use the manual payment instructions on this page."); redirect("billing"); }
@@ -56,6 +60,7 @@ class BillingController extends BaseController{
   flash("error","Stripe could not be updated: ".($res["error"]["message"]??"unknown error").". Nothing was changed."); return false; }
  public function cancel(){ $u=$this->owner(); csrf_check();
   $sub=SaasService::subscriptionForOrg($u["organisation_id"],true);
+  $this->stopIfFree($sub);
   if($sub["status"]==="trialing"){ SaasService::setStatus($sub,"cancelled",["cancelled_at"=>now_sql()]); flash("success","Trial cancelled. Your data stays available to export — contact us if you want to restart."); }
   else { if(!$this->stripeCancelFlag($sub,true)) redirect("billing");
     Model::update("subscriptions",$sub["id"],["cancel_at_period_end"=>1]);
@@ -65,6 +70,7 @@ class BillingController extends BaseController{
  }
  public function reactivate(){ $u=$this->owner(); csrf_check();
   $sub=SaasService::subscriptionForOrg($u["organisation_id"],true);
+  $this->stopIfFree($sub);
   if(!empty($sub["cancel_at_period_end"])&&$sub["status"]==="active"){ if(!$this->stripeCancelFlag($sub,false)) redirect("billing");
     Model::update("subscriptions",$sub["id"],["cancel_at_period_end"=>0]);
     SaasService::logEvent($sub["organisation_id"],$sub["id"],"subscription.reactivated","owner",null,null);

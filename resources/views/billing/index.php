@@ -1,7 +1,8 @@
-<?php $status=$sub["status"]??"none"; ?>
+<?php $status=$sub["status"]??"none"; $free=!empty($sub["is_free"]); ?>
 <div class="hero card"><div><h1>Billing &amp; Plan</h1>
-<p class="muted">Current plan: <strong><?=e($plan["name"]??"—")?></strong> · £<?=e(number_format((float)($sub["billing_interval"]==="annual"?$plan["price_annual"]:$plan["price_monthly"]),2))?>/<?=$sub["billing_interval"]==="annual"?"year":"month"?> (GBP)</p></div>
-<span class="badge badge-<?=e($status)?>"><?=e(labelize($status))?></span></div>
+<p class="muted">Current plan: <strong><?=e($plan["name"]??"—")?></strong><?php if(!$free):?> · £<?=e(number_format((float)($sub["billing_interval"]==="annual"?$plan["price_annual"]:$plan["price_monthly"]),2))?>/<?=$sub["billing_interval"]==="annual"?"year":"month"?> (GBP)<?php endif;?></p></div>
+<span class="badge badge-<?=e($status)?>"><?=$free?"Free access":e(labelize($status))?></span></div>
+<?php if($free):?><div class="alert alert-success"><strong>Free access.</strong> You can use the app without paying. The plan limits below still apply; contact support if you need more room.</div><?php endif;?>
 
 <?php if(isset($_GET["checkout"])&&$_GET["checkout"]==="success"):?><div class="alert alert-success">Thank you — Stripe is confirming your payment. This page updates automatically once Stripe notifies us (usually seconds).</div><?php endif;?>
 <?php if(isset($_GET["checkout"])&&$_GET["checkout"]==="cancelled"):?><div class="alert">Checkout cancelled — no payment was taken.</div><?php endif;?>
@@ -15,11 +16,11 @@
 <?php foreach(["employees"=>"employee_limit","companies"=>"company_limit","branches"=>"branch_limit"] as $r=>$col): $used=$usage[$r]; $limit=(int)$plan[$col]; $pct=$limit?min(100,round($used/$limit*100)):0; ?>
 <div class="hbar"><span><?=e(labelize($r))?>: <strong><?=$used?> / <?=$limit?></strong></span><div class="hbar-track"><div class="hbar-fill" style="width:<?=$pct?>%"></div></div></div>
 <?php endforeach; ?>
-<p class="muted small">At a limit, only adding more is blocked — everything else keeps working. Upgrade below for more room.</p>
-<p>Next renewal / period end: <strong><?=$sub["current_period_end"]?e(date("j F Y",strtotime($sub["current_period_end"]))):"—"?></strong></p>
+<p class="muted small">At a limit, only adding more is blocked — everything else keeps working.<?=$free?"":" Upgrade below for more room."?></p>
+<?php if(!$free):?><p>Next renewal / period end: <strong><?=$sub["current_period_end"]?e(date("j F Y",strtotime($sub["current_period_end"]))):"—"?></strong></p><?php endif;?>
 </section>
 
-<section class="card"><h2>Pay / manage payment</h2>
+<?php if(!$free):?><section class="card"><h2>Pay / manage payment</h2>
 <?php if($stripe):?>
 <form method="post" action="<?=e(app_url("billing/checkout"))?>"><?=csrf_field()?>
 <input type="hidden" name="plan" value="<?=e($plan["slug"])?>"><input type="hidden" name="interval" value="<?=e($sub["billing_interval"])?>">
@@ -34,10 +35,10 @@
 <p><?=e(envv("MANUAL_PAYMENT_INSTRUCTIONS","Please pay by bank transfer using the details we sent you, quoting your business name as the reference. Contact support if you need the details again."))?></p>
 <p class="muted small">Once we receive payment we mark your account paid and it reactivates. Support: <?=e(envv("SUPPORT_EMAIL","support@example.com"))?></p>
 <?php endif;?>
-</section>
+</section><?php endif;?>
 </div>
 
-<section class="card"><h2>Change plan</h2>
+<?php if(!$free):?><section class="card"><h2>Change plan</h2>
 <div class="plan-grid">
 <?php foreach($plans as $pl): $current=$pl["id"]==$plan["id"]; ?>
 <div class="card plan-card <?=$current?"plan-popular":""?>">
@@ -52,7 +53,7 @@
 <?php endforeach; ?>
 </div>
 <p class="muted small">During your trial, plan changes apply immediately and the trial end date stays the same. Downgrades are blocked if your current usage is above the smaller plan.</p>
-</section>
+</section><?php endif;?>
 
 <section class="card"><h2>Invoices &amp; payments</h2>
 <?php if(!$invoices):?><p class="muted">No invoices yet. Your first invoice appears after your first payment.</p><?php else:?>
@@ -69,8 +70,8 @@
 <a class="btn btn-primary" href="<?=e(app_url("billing/export"))?>"><?=icon("download")?> Export my data (ZIP)</a></section>
 <section class="card"><h2>Cancel / close account</h2>
 <?php if($closure):?><p class="alert">Account closure requested — we will confirm by email before deleting anything.</p><?php endif;?>
-<form method="post" action="<?=e(app_url("billing/cancel"))?>" onsubmit="return confirm('Cancel this subscription? You keep access until the end of the current period.')"><?=csrf_field()?>
-<button class="btn btn-danger" type="submit">Cancel subscription</button></form>
+<?php if(!$free):?><form method="post" action="<?=e(app_url("billing/cancel"))?>" onsubmit="return confirm('Cancel this subscription? You keep access until the end of the current period.')"><?=csrf_field()?>
+<button class="btn btn-danger" type="submit">Cancel subscription</button></form><?php endif;?>
 <form method="post" action="<?=e(app_url("billing/closure-request"))?>" style="margin-top:14px" onsubmit="return confirm('Request account closure? Export your data first. We confirm by email before deleting anything.')"><?=csrf_field()?>
 <label>Reason (optional)<input name="reason"></label>
 <button class="btn" type="submit">Request account closure</button></form>

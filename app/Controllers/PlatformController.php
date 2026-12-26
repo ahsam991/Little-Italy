@@ -1,22 +1,29 @@
 <?php
 namespace App\Controllers;
-use App\Models\Model; use App\Services\AuthService; use App\Services\SaasService; use App\Middleware\AuthMiddleware;
+use App\Models\Model; use App\Services\AuthService; use App\Services\SaasService; use App\Services\StripeService; use App\Middleware\AuthMiddleware;
 // Platform Super Admin (Md). Metadata only: tenant names, plan, status, counts.
 // No impersonation and no browsing tenant employee private data in v2.0.
 class PlatformController extends BaseController{
  protected function guard(){ $u=AuthMiddleware::requireLogin();
   if(!AuthService::isSuper($u)) abort(403,"Platform admin is for the platform owner only."); return $u; }
  public function index(){ $this->guard();
-  $tenants=Model::query("SELECT o.id,o.name,o.email,o.status,o.created_at,o.closure_status,s.id sub_id,s.status sub_status,s.billing_interval,s.trial_ends_at,s.current_period_end,s.cancel_at_period_end,p.name plan_name,p.slug plan_slug FROM organisations o LEFT JOIN subscriptions s ON s.id=(SELECT MAX(id) FROM subscriptions WHERE organisation_id=o.id AND deleted_at IS NULL) LEFT JOIN plans p ON p.id=s.plan_id WHERE o.deleted_at IS NULL AND (o.is_platform IS NULL OR o.is_platform=0) ORDER BY o.id DESC");
+  $tenants=Model::query("SELECT o.id,o.name,o.email,o.status,o.created_at,o.closure_status,s.id sub_id,s.status sub_status,s.billing_interval,s.trial_ends_at,s.current_period_end,s.cancel_at_period_end,s.is_free,p.name plan_name,p.slug plan_slug FROM organisations o LEFT JOIN subscriptions s ON s.id=(SELECT MAX(id) FROM subscriptions WHERE organisation_id=o.id AND deleted_at IS NULL) LEFT JOIN plans p ON p.id=s.plan_id WHERE o.deleted_at IS NULL AND (o.is_platform IS NULL OR o.is_platform=0) ORDER BY o.id DESC");
   foreach($tenants as &$t){ $t["usage"]=SaasService::usage($t["id"]);
     if($t["sub_id"]){ $sub=SaasService::refresh(Model::find("subscriptions",$t["sub_id"])); $t["sub_status"]=$sub["status"]; } }
   unset($t);
   $trialsEnding=array_filter($tenants,fn($t)=>$t["sub_status"]==="trialing"&&$t["trial_ends_at"]&&strtotime($t["trial_ends_at"])<time()+3*86400);
   $closures=Model::query("SELECT c.*,o.name org_name,u.email owner_email FROM account_closure_requests c JOIN organisations o ON o.id=c.organisation_id LEFT JOIN users u ON u.id=c.requested_by WHERE c.status='pending' AND c.deleted_at IS NULL ORDER BY c.id DESC");
-  $this->view("platform/index",["tenants"=>$tenants,"plans"=>SaasService::plans(),"mrr"=>SaasService::mrr(),
+  $plans=SaasService::plans();
+  $this->view("platform/index",["tenants"=>$tenants,"plans"=>$plans,"stripeSetup"=>StripeService::setupStatus($plans),"mrr"=>SaasService::mrr(),
     "trialsEnding"=>$trialsEnding,"closures"=>$closures,"title"=>"Platform Admin"]);
  }
  protected function sub($orgId){ $s=SaasService::subscriptionForOrg((int)$orgId,true); if(!$s) abort(404,"Tenant not found"); return $s; }
+ public function freeAccess($id){ $this->guard(); csrf_check(); $sub=$this->sub($id);
+  if(($_POST["on"]??"")==="1"){ $err=SaasService::grantFree($sub);
+    flash($err?"error":"success",$err?:"Free access is on. This business can use the app without paying."); }
+  elseif(!empty($sub["is_free"])){ SaasService::endFree($sub);
+    flash("success","Free access ended. They have ".SaasService::graceDays()." days to pay before the account is suspended."); }
+  redirect("platform"); }
  public function suspend($id){ $this->guard(); csrf_check(); $sub=$this->sub($id);
   SaasService::setStatus($sub,"suspended",["suspended_at"=>now_sql(),"notes"=>"Suspended by platform admin."]);
   flash("success","Tenant suspended. Owner can still log in to Billing and export data."); redirect("platform"); }
@@ -27,6 +34,7 @@ class PlatformController extends BaseController{
   SaasService::setStatus($sub,$status,$extra);
   flash("success","Tenant reactivated (".$status.")."); redirect("platform"); }
  public function extendTrial($id){ $this->guard(); csrf_check(); $sub=$this->sub($id);
+  if(!empty($sub["is_free"])){ flash("error","This business has free access. End it first to start a trial."); redirect("platform"); }
   $days=max(1,min(90,(int)($_POST["days"]??7)));
   $base=($sub["trial_ends_at"]&&strtotime($sub["trial_ends_at"])>time())?strtotime($sub["trial_ends_at"]):time();
   $end=date("Y-m-d H:i:s",$base+$days*86400);

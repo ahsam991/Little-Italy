@@ -1609,6 +1609,7 @@ CREATE TABLE IF NOT EXISTS `subscriptions` (
   `current_period_end` DATETIME NULL,
   `cancel_at_period_end` TINYINT(1) NOT NULL DEFAULT 0,
   `cancelled_at` DATETIME NULL,
+  `is_free` TINYINT(1) NOT NULL DEFAULT 0,
   `past_due_since` DATETIME NULL,
   `suspended_at` DATETIME NULL,
   `stripe_customer_id` VARCHAR(255) NULL,

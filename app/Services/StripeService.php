@@ -4,6 +4,12 @@ use App\Models\Model;
 // Stripe via direct HTTPS API (no SDK / Composer needed on Hostinger).
 class StripeService{
  public static function configured(){ return (bool)envv("STRIPE_SECRET_KEY"); }
+ // What the platform owner still has to fill in. Names only, never the values.
+ public static function setupStatus($plans){
+  $items=["STRIPE_SECRET_KEY"=>(bool)envv("STRIPE_SECRET_KEY"),"STRIPE_WEBHOOK_SECRET"=>(bool)envv("STRIPE_WEBHOOK_SECRET")];
+  foreach($plans as $pl) foreach(["monthly","annual"] as $i) $items[$pl["name"]." ".$i." Price ID"]=(bool)self::priceId($pl,$i);
+  return $items;
+ }
  public static function priceId($plan,$interval){
   $envKey="STRIPE_PRICE_".strtoupper($plan["slug"])."_".strtoupper($interval);
   return envv($envKey)?:($interval==="annual"?($plan["stripe_price_annual"]??null):($plan["stripe_price_monthly"]??null));
@@ -71,6 +77,12 @@ class StripeService{
   $sub=self::findSub($obj);
   if(!$sub){ SaasService::logEvent(null,null,$type,"stripe",$eventId,json_encode($event)); return "no_subscription"; }
   $orgId=$sub["organisation_id"];
+  if(!empty($sub["is_free"])){
+    // Real money arriving means they are a paying customer again; anything else leaves free access alone.
+    if(!in_array($type,["checkout.session.completed","invoice.paid","invoice.payment_succeeded"],true)){
+      SaasService::logEvent($orgId,$sub["id"],$type,"stripe",$eventId,json_encode($event)); return "free_access"; }
+    Model::update("subscriptions",$sub["id"],["is_free"=>0]); $sub["is_free"]=0;
+  }
   if($type==="checkout.session.completed"){
     $planSlug=$obj["metadata"]["plan_slug"]??null; $interval=$obj["metadata"]["interval"]??$sub["billing_interval"]??"monthly";
     $upd=["status"=>"active","billing_interval"=>$interval,"stripe_customer_id"=>$obj["customer"]??$sub["stripe_customer_id"],

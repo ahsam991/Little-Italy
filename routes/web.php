@@ -24,6 +24,7 @@ return [
  ["GET","suspended","BillingController","suspended"],
  // Platform super admin (metadata only)
  ["GET","platform","PlatformController","index"],
+ ["POST","platform/tenants/{id}/free-access","PlatformController","freeAccess"],
  ["POST","platform/tenants/{id}/suspend","PlatformController","suspend"],
  ["POST","platform/tenants/{id}/reactivate","PlatformController","reactivate"],
  ["POST","platform/tenants/{id}/extend-trial","PlatformController","extendTrial"],

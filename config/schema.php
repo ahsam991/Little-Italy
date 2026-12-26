@@ -1260,6 +1260,7 @@ return array (
     'current_period_start' => 'datetime',
     'current_period_end' => 'datetime',
     'cancel_at_period_end' => 'bool',
+    'is_free' => 'bool',
     'cancelled_at' => 'datetime',
     'past_due_since' => 'datetime',
     'suspended_at' => 'datetime',
